@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>艾雪風幾何拼圖工具 (45度旋轉版)</title>
+    <style>
+        :root {
+            --bg-color: #f7f9fa;
+            --panel-bg: #ffffff;
+            --border-color: #d1d5db;
+            --primary-color: #3b82f6;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+        }
+
+        /* 左邊操作面板 */
+        .sidebar {
+            width: 280px;
+            background-color: var(--panel-bg);
+            border-right: 2px solid var(--border-color);
+            padding: 15px;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 10;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.05);
+            flex-shrink: 0;
+        }
+
+        h2 { margin-top: 0; color: #1f2937; font-size: 1.1rem; text-align: center; }
+
+        .instruction {
+            font-size: 0.85rem;
+            color: #4b5563;
+            line-height: 1.4;
+            background: #f0fdf4;
+            padding: 8px;
+            border-left: 4px solid #22c55e;
+            border-radius: 4px;
+        }
+
+        .section-title {
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #6b7280;
+            margin-bottom: 5px;
+        }
+
+        .spawn-box { display: flex; flex-direction: column; gap: 8px; }
+
+        .btn-spawn {
+            border: none;
+            padding: 10px;
+            border-radius: 8px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s;
+            text-align: center;
+            font-size: 0.9rem;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn-spawn:active { transform: scale(0.95); }
+        
+        .bg-green { background-color: #10b981; }
+        .bg-red { background-color: #ef4444; }
+        .bg-blue { background-color: #3b82f6; }
+
+        /* 【核心新增】旋轉控制按鈕區 */
+        .rotate-control-box {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-rotate {
+            flex: 1;
+            background-color: #4f46e5;
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            transition: background 0.2s, transform 0.1s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .btn-rotate:disabled {
+            background-color: #d1d5db;
+            color: #9ca3af;
+            cursor: not-allowed;
+        }
+        .btn-rotate:not(:disabled):active { transform: scale(0.95); }
+
+        .btn-clear {
+            background-color: #6b7280;
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-top: auto;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 右邊大畫布 */
+        .canvas-area {
+            flex-grow: 1;
+            position: relative;
+            background-color: #e5e7eb;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow: hidden;
+        }
+
+        /* 外層容器 */
+        .puzzle-container {
+            position: absolute;
+            cursor: move;
+            width: 140px;       
+            height: 140px;
+            user-select: none;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 內層圖片 */
+        .puzzle-image {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+            transform-origin: center center; 
+            transition: transform 0.2s ease-out; /* 45度轉動過渡動畫 */
+            filter: drop-shadow(2px 3px 4px rgba(0,0,0,0.2));
+            pointer-events: none; 
+            border: 2px dashed transparent;
+            border-radius: 10px;
+            box-sizing: border-box;
+        }
+
+        /* 【核心狀態】當拼圖被點擊選中時的發光框樣式 */
+        .puzzle-container.selected .puzzle-image {
+            border-color: var(--primary-color);
+            filter: drop-shadow(0px 0px 12px rgba(59, 130, 246, 0.8)) drop-shadow(2px 4px 5px rgba(0,0,0,0.3));
+        }
+
+        /* 針對手機直式螢幕優化 */
+        @media (max-width: 600px) {
+            body { flex-direction: column-reverse; }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                border-right: none;
+                border-top: 2px solid var(--border-color);
+                padding: 10px;
+                gap: 12px;
+            }
+            h2, .instruction { display: none; }
+            
+            .spawn-box { flex-direction: row; width: 100%; gap: 5px; }
+            .btn-spawn { flex: 1; padding: 10px 2px; font-size: 0.8rem; }
+            
+            .rotate-control-box { width: 100%; gap: 8px; }
+            .btn-rotate { padding: 10px; font-size: 0.85rem; }
+            
+            .btn-clear { width: 100%; padding: 8px; font-size: 0.85rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <h2>🦎 拼圖控制台</h2>
+        <div class="instruction">
+            <strong>💡 操作說明：</strong><br>
+            1. 點擊按鈕產生拼圖。<br>
+            2. <strong>點擊畫布上的拼圖</strong>來選取它（會發藍光）。<br>
+            3. 使用下方的<b>左轉/右轉</b>按鈕精準調整 45 度方位（共 8 個方向）。
+        </div>
+
+        <div>
+            <div class="section-title">1. 召喚拼圖</div>
+            <div class="spawn-box">
+                <button class="btn-spawn bg-green" onclick="createPiece('png/1.png')">🟢 綠色</button>
+                <button class="btn-spawn bg-red" onclick="createPiece('png/2.png')">🔴 紅色</button>
+                <button class="btn-spawn bg-blue" onclick="createPiece('png/3.png')">🔵 藍色</button>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-title">2. 旋轉選中的拼圖 (45°)</div>
+            <div class="rotate-control-box">
+                <button class="btn-rotate" id="btnLeft" onclick="rotateSelected(-45)" disabled>
+                    <span>↩️ 左轉</span><span>-45°</span>
+                </button>
+                <button class="btn-rotate" id="btnRight" onclick="rotateSelected(45)" disabled>
+                    <span>↪️ 右轉</span><span>+45°</span>
+                </button>
+            </div>
+        </div>
+
+        <button class="btn-clear" onclick="clearCanvas()">清空畫布</button>
+    </div>
+
+    <div class="canvas-area" id="canvasArea" onclick="deselectAll(event)"></div>
+
+    <script>
+        const canvasArea = document.getElementById('canvasArea');
+        const btnLeft = document.getElementById('btnLeft');
+        const btnRight = document.getElementById('btnRight');
+        
+        let zIndexCounter = 1;
+        let selectedElement = null; // 用來儲存當前被選中的拼圖容器
+
+        // 產生一片新拼圖
+        function createPiece(imagePath) {
+            const container = document.createElement('div');
+            container.classList.add('puzzle-container');
+
+            const img = document.createElement('img');
+            img.classList.add('puzzle-image');
+            img.src = imagePath;
+
+            container.appendChild(img);
+            container.dataset.rotation = "0"; // 記錄角度數值
+            
+            const randomOffset = () => Math.floor(Math.random() * 40) - 20;
+            const initX = (canvasArea.clientWidth / 2) - 70 + randomOffset();
+            const initY = (canvasArea.clientHeight / 2) - 70 + randomOffset();
+            
+            container.style.left = `${initX}px`;
+            container.style.top = `${initY}px`;
+            container.style.zIndex = zIndexCounter++;
+
+            // 綁定事件與點選邏輯
+            bindEvents(container);
+            canvasArea.appendChild(container);
+
+            // 剛生成時，預設直接選中它
+            selectPiece(container);
+        }
+
+        // 選中某片拼圖
+        function selectPiece(element) {
+            // 先清除前一個選中的
+            if (selectedElement) {
+                selectedElement.classList.remove('selected');
+            }
+            
+            // 設定新的選中元件
+            selectedElement = element;
+            selectedElement.classList.add('selected');
+            selectedElement.style.zIndex = zIndexCounter++; // 置頂顯示
+
+            // 啟用旋轉按鈕
+            btnLeft.disabled = false;
+            btnRight.disabled = false;
+        }
+
+        // 點擊畫布空白處取消選取
+        function deselectAll(e) {
+            if (e.target === canvasArea) {
+                if (selectedElement) {
+                    selectedElement.classList.remove('selected');
+                    selectedElement = null;
+                }
+                btnLeft.disabled = true;
+                btnRight.disabled = true;
+            }
+        }
+
+        // 【全新旋轉邏輯】控制目前選中的元件旋轉指定的角度
+        function rotateSelected(degrees) {
+            if (!selectedElement) return;
+
+            const img = selectedElement.querySelector('.puzzle-image');
+            let currentRotation = parseInt(selectedElement.dataset.rotation) || 0;
+            
+            // 計算新角度 (正負皆可，維持在 0 ~ 315 度之間循環)
+            currentRotation = (currentRotation + degrees) % 360;
+            if (currentRotation < 0) currentRotation += 360; // 處理負數
+            
+            selectedElement.dataset.rotation = currentRotation;
+            img.style.setProperty('--rot', `${currentRotation}deg`);
+        }
+
+        // 綁定拖曳與點擊選取事件
+        function bindEvents(element) {
+            let isDragging = false;
+            let startX, startY;
+            let currentX, currentY;
+            let startClientX, startClientY;
+            let hasMoved = false;
+
+            function dragStart(e) {
+                if (e.type === 'touchstart' && e.touches.length > 1) return;
+
+                // 只要碰到拼圖，就立刻切換為「選中狀態」
+                selectPiece(element);
+
+                isDragging = true;
+                hasMoved = false;
+                
+                currentX = parseInt(element.style.left) || 0;
+                currentY = parseInt(element.style.top) || 0;
+                
+                const clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+                const clientY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+                
+                startClientX = clientX;
+                startClientY = clientY;
+                startX = clientX - currentX;
+                startY = clientY - currentY;
+                
+                const moveEvent = e.type.includes('touch') ? 'touchmove' : 'mousemove';
+                const endEvent = e.type.includes('touch') ? 'touchend' : 'mouseup';
+                
+                document.addEventListener(moveEvent, drag, { passive: false });
+                document.addEventListener(endEvent, dragEnd);
+            }
+
+            function drag(e) {
+                if (!isDragging) return;
+                if (e.cancelable) e.preventDefault(); // 阻止手機原生滾頁面
+
+                const clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+                const clientY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+                
+                const totalMoveX = Math.abs(clientX - startClientX);
+                const totalMoveY = Math.abs(clientY - startClientY);
+
+                // 移動超過 6 像素判定為拖曳
+                if (totalMoveX > 6 || totalMoveY > 6) {
+                    hasMoved = true;
+                }
+
+                currentX = clientX - startX;
+                currentY = clientY - startY;
+
+                element.style.left = `${currentX}px`;
+                element.style.top = `${currentY}px`;
+            }
+
+            function dragEnd(e) {
+                isDragging = false;
+                
+                const moveEvent = e.type.includes('touch') ? 'touchmove' : 'mousemove';
+                const endEvent = e.type.includes('touch') ? 'touchend' : 'mouseup';
+                
+                document.removeEventListener(moveEvent, drag);
+                document.removeEventListener(endEvent, dragEnd);
+            }
+
+            element.addEventListener('mousedown', dragStart);
+            element.addEventListener('touchstart', dragStart, { passive: false });
+        }
+
+        function clearCanvas() {
+            canvasArea.innerHTML = '';
+            selectedElement = null;
+            btnLeft.disabled = true;
+            btnRight.disabled = true;
+            zIndexCounter = 1;
+        }
+
+        window.onload = () => {
+            createPiece('png/1.png');
+            createPiece('png/2.png');
+            createPiece('png/3.png');
+        };
+    </script>
+</body>
+</html>
